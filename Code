@@ -1,1 +1,99 @@
+import java.net.URI;
+import java.net.http.*;
+import java.util.*;
+import com.fasterxml.jackson.databind.*;
+public class QuizLeaderboard {
+    static final String URL="https://www.javabajajfinserv.com";
+    static final String MY_REG_NO = "RA2311030020145";
 
+    public static void main(String[] args) throws Exception {
+
+        // Setup the client and mapper
+        HttpClient client = HttpClient.newHttpClient();
+        ObjectMapper mapper = new ObjectMapper();
+
+        // Using a map to keep track of scores: Key = Name, Value = Score
+        Map<String, Integer> scoreMap = new HashMap<>();
+        Set<String> alreadySeen = new HashSet<>();
+        System.out.println("Fetching quiz data, please wait...");
+
+        // Loop 10 times for the polls
+        for (int i = 0; i < 10; i++) {
+            
+            // Build the request URL
+            String fullUrl = URL + "/quiz/messages?regNo=" + MY_REG_NO + "&poll=" + i;
+            
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(fullUrl))
+                    .build();
+
+            // Get the response
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+            // Parse the JSON
+            JsonNode root = mapper.readTree(response.body());
+            JsonNode eventList = root.get("events");
+
+            // Look through each event in this poll
+            for (int j = 0; j < eventList.size(); j++) {
+                JsonNode event = eventList.get(j);
+                
+                String pName = event.get("participant").asText();
+                String rId = event.get("roundId").asText();
+                int pScore = event.get("score").asInt();
+
+                // Check if we already added this round/participant combo
+                String checkKey = rId + "-" + pName;
+                
+                if (!alreadySeen.contains(checkKey)) {
+                    alreadySeen.add(checkKey);
+                    
+                    // Update the participant's total
+                    int currentTotal = scoreMap.getOrDefault(pName, 0);
+                    scoreMap.put(pName, currentTotal + pScore);
+                }
+            }
+
+            // Required 5 second delay between polls
+            System.out.println("Finished poll " + i);
+            Thread.sleep(5000);
+        }
+
+        // Convert the map to a list so we can sort it
+        List<Map.Entry<String, Integer>> list = new ArrayList<>(scoreMap.entrySet());
+
+        // Sort from high to low score
+        list.sort((e1, e2) -> e2.getValue().compareTo(e1.getValue()));
+
+        // Build the final list for the JSON
+        List<Map<String, Object>> finalRankings = new ArrayList<>();
+        int grandTotal = 0;
+
+        for (Map.Entry<String, Integer> entry : list) {
+            Map<String, Object> temp = new HashMap<>();
+            temp.put("participant", entry.getKey());
+            temp.put("totalScore", entry.getValue());
+            
+            finalRankings.add(temp);
+            grandTotal += entry.getValue();
+        }
+
+        // Final payload object
+        Map<String, Object> submitBody = new HashMap<>();
+        submitBody.put("regNo", MY_REG_NO);
+        submitBody.put("leaderboard", finalRankings);
+
+        String jsonString = mapper.writeValueAsString(submitBody);
+
+        // POST the final results
+        HttpRequest post = HttpRequest.newBuilder()
+                .uri(URI.create(URL + "/quiz/submit"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(jsonString))
+                .build();
+
+        HttpResponse<String> postRes = client.send(post, HttpResponse.BodyHandlers.ofString());
+        System.out.println("Server Response: " + postRes.body());
+        System.out.println("Final Calculated Score: " + grandTotal);
+    }
+}
