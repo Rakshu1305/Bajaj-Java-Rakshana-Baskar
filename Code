@@ -41,10 +41,8 @@ public class QuizLeaderboard {
                 String pName = event.get("participant").asText();
                 String rId = event.get("roundId").asText();
                 int pScore = event.get("score").asInt();
-
-                // Check if we already added this round/participant combo
-                String checkKey = rId + "-" + pName;
-                
+                for (JsonNode event : eventList) {
+}
                 if (!alreadySeen.contains(checkKey)) {
                     alreadySeen.add(checkKey);
                     
